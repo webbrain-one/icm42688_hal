@@ -33,6 +33,17 @@
 #define US_TO_S  1000000.0f    // 微秒到秒的转换系数
 #define HALF_PERIOD_SCALE 2.0f // 半周期系数
 
+// 陀螺仪零偏标定参数
+#define GYRO_BIAS_SAMPLE_N 100  /**< 开机采样次数 */
+static uint8_t gyro_bias_ready = 0;
+static uint16_t gyro_bias_cnt = 0;
+static float bgx = 0.0f;
+static float bgy = 0.0f;
+static float bgz = 0.0f;
+static float sum_gx = 0.0f;
+static float sum_gy = 0.0f;
+static float sum_gz = 0.0f;
+
 // 四元数和积分误差
 static float q0 = 1.0f, q1 = 0.0f, q2 = 0.0f, q3 = 0.0f;
 static float exInt = 0.0f, eyInt = 0.0f, ezInt = 0.0f;
@@ -127,6 +138,31 @@ void ahrs_update(float gx, float gy, float gz, float ax, float ay, float az, flo
     // 检查硬件接口是否初始化
     if(p_timer == NULL) return;
     
+    // 开机静止零偏标定
+    if (!gyro_bias_ready)
+    {
+        sum_gx += gx;
+        sum_gy += gy;
+        sum_gz += gz;
+        gyro_bias_cnt++;
+
+        if (gyro_bias_cnt >= GYRO_BIAS_SAMPLE_N)
+        {
+            bgx = sum_gx / GYRO_BIAS_SAMPLE_N;
+            bgy = sum_gy / GYRO_BIAS_SAMPLE_N;
+            bgz = sum_gz / GYRO_BIAS_SAMPLE_N;
+
+            gyro_bias_ready = 1;
+        }
+
+        return;
+    }
+
+    // 扣除陀螺仪零偏
+    gx -= bgx;
+    gy -= bgy;
+    gz -= bgz;
+
     // 应用陀螺仪死区
     gx = applyDeadband(gx, GYRO_DEADBAND);
     gy = applyDeadband(gy, GYRO_DEADBAND);
